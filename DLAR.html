@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>QR Attendance System</title>
+
+<!-- QR -->
+<script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+<script src="https://unpkg.com/html5-qrcode"></script>
+
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600&display=swap" rel="stylesheet">
+
+<style>
+:root{--maroon:#7a0c0c;}
+*{box-sizing:border-box;font-family:Poppins;}
+
+body{
+  margin:0;
+  background:#f4f4f4;
+}
+
+header{
+  background:linear-gradient(135deg,#7a0c0c,#a31616);
+  color:white;
+  padding:20px;
+  text-align:center;
+  border-radius:0 0 20px 20px;
+}
+
+.screen{display:none;padding:20px;}
+.active{display:block;}
+
+.card{
+  background:white;
+  padding:20px;
+  border-radius:15px;
+  margin-top:15px;
+  box-shadow:0 5px 20px rgba(0,0,0,.1);
+}
+
+input,button{
+  width:100%;
+  padding:14px;
+  margin:8px 0;
+  border-radius:10px;
+  border:1px solid #ccc;
+}
+
+button{
+  background:var(--maroon);
+  color:white;
+  border:none;
+  font-weight:600;
+}
+
+button.alt{
+  background:white;
+  color:var(--maroon);
+  border:2px solid var(--maroon);
+}
+
+#reader{width:100%;border-radius:15px;}
+
+table{
+  width:100%;
+  border-collapse:collapse;
+  font-size:13px;
+}
+
+th,td{
+  border:1px solid #ccc;
+  padding:6px;
+  text-align:center;
+}
+
+.present{background:#d4edda;color:#155724;}
+.absent{background:#f8d7da;color:#721c24;}
+
+@media(min-width:768px){
+  .screen{max-width:600px;margin:auto;}
+}
+</style>
+</head>
+
+<body>
+
+<!-- LOGIN -->
+<div id="login" class="screen active">
+<header><h2>Attendance Login</h2></header>
+<div class="card">
+<input id="sid" placeholder="Student ID / Name">
+<input id="pwd" type="password" placeholder="Password">
+<button onclick="login()">Login</button>
+</div>
+</div>
+
+<!-- HOME -->
+<div id="home" class="screen">
+<header><h2>Welcome, <span id="userName"></span></h2></header>
+<div class="card">
+<button id="tBtn" onclick="go('teacher')">Teacher – Create QR</button>
+<button id="sBtn" onclick="startScan()">Student – Scan QR</button>
+<button id="oBtn" onclick="go('officer')">Student Officer</button>
+</div>
+</div>
+
+<!-- TEACHER -->
+<div id="teacher" class="screen">
+<header><h2>Create Attendance QR</h2></header>
+<div class="card">
+<input id="subject" placeholder="Subject">
+<input id="section" placeholder="Section">
+<button onclick="generateQR()">Generate QR</button>
+<div id="qrcode" style="text-align:center;margin-top:15px;"></div>
+</div>
+<button class="alt" onclick="go('home')">Back</button>
+</div>
+
+<!-- OFFICER -->
+<div id="officer" class="screen">
+<header><h2>Student Officer</h2></header>
+<button onclick="startScan()">Scan QR</button>
+<button onclick="go('teacher')">Create QR</button>
+<button class="alt" onclick="go('home')">Back</button>
+</div>
+
+<!-- SCAN -->
+<div id="scan" class="screen">
+<header><h2>Scan QR Code</h2></header>
+<div id="reader"></div>
+</div>
+
+<!-- CONFIRM -->
+<div id="confirm" class="screen">
+<header><h2>Attendance Found</h2></header>
+<div class="card">
+<p id="qrInfo"></p>
+<button onclick="confirmAttendance()">You're Present</button>
+</div>
+</div>
+
+<!-- SHEET -->
+<div id="sheet" class="screen">
+<header><h2>Attendance Sheet</h2></header>
+<div class="card">
+<table>
+<thead>
+<tr><th>#</th><th>Name</th><th>Status</th></tr>
+</thead>
+<tbody id="tbody"></tbody>
+</table>
+</div>
+<button class="alt" onclick="go('home')">Finish</button>
+</div>
+
+<script>
+/* USERS */
+const users=[
+{name:"Dela Cruz",pass:"07",role:"student"},
+{name:"Delmoro",pass:"08",role:"student"},
+{name:"Delorino",pass:"09",role:"student"},
+{name:"Espinola",pass:"11",role:"student"},
+{name:"Velasco",pass:"21",role:"student"},
+{name:"Magdaraog",pass:"40",role:"student"},
+{name:"Perez",pass:"43",role:"student"},
+{name:"Santos",pass:"46",role:"student"},
+{name:"Teberio",pass:"49",role:"student"},
+{name:"Vibar",pass:"50",role:"student"},
+{name:"Teacher",pass:"admin",role:"teacher"},
+{name:"Officer",pass:"officer",role:"officer"}
+];
+
+const students=users.filter(u=>u.role==="student")
+.map(u=>({name:u.name}));
+
+let currentUser;
+let qrScanner;
+let currentAttendanceId;
+
+/* DIGITAL DLAR */
+let attendanceRecords={};
+
+/* NAV */
+function go(id){
+document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
+document.getElementById(id).classList.add("active");
+}
+
+/* LOGIN */
+function login(){
+const u=users.find(x=>x.name.toLowerCase()==sid.value.toLowerCase()&&x.pass==pwd.value);
+if(!u) return alert("Invalid login");
+currentUser=u;
+userName.textContent=u.name;
+
+tBtn.style.display=u.role==="teacher"?"block":"none";
+sBtn.style.display=u.role==="student"?"block":"none";
+oBtn.style.display=u.role==="officer"?"block":"none";
+
+go("home");
+}
+
+/* GENERATE QR */
+function generateQR(){
+const date=new Date().toISOString().split("T")[0];
+currentAttendanceId=`${subject.value}-${section.value}-${date}`;
+
+attendanceRecords[currentAttendanceId]={
+subject:subject.value,
+section:section.value,
+date:date,
+students:{}
+};
+
+qrcode.innerHTML="";
+new QRCode(qrcode,{text:currentAttendanceId,width:220,height:220});
+}
+
+/* SCAN */
+function startScan(){
+go("scan");
+qrScanner=new Html5Qrcode("reader");
+qrScanner.start(
+{facingMode:"environment"},
+{fps:10,qrbox:250},
+id=>{
+qrScanner.stop();
+currentAttendanceId=id;
+qrInfo.textContent=id;
+go("confirm");
+});
+}
+
+/* CONFIRM */
+function confirmAttendance(){
+attendanceRecords[currentAttendanceId].students[currentUser.name]="P";
+loadSheet();
+go("sheet");
+}
+
+/* LOAD SHEET */
+function loadSheet(){
+tbody.innerHTML="";
+students.forEach((s,i)=>{
+const status=attendanceRecords[currentAttendanceId].students[s.name]||"A";
+tbody.innerHTML+=`
+<tr>
+<td>${i+1}</td>
+<td>${s.name}</td>
+<td class="${status==="P"?"present":"absent"}">${status==="P"?"✔":"A"}</td>
+</tr>`;
+});
+}
+</script>
+
+</body>
+</html>
+
+
